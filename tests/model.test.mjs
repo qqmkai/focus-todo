@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {KEY,load,save,create,update,remove,toggle,viewTasks,today} from '../src/model.js';
+const map=new Map();
+const storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+const empty={tasks:[],nextId:1,theme:'dark'};
+test('create validates empty title and assigns stable id',()=>{assert.equal(create(empty,{title:'  '}),empty);const s=create(empty,{title:'  Проверка '});assert.equal(s.tasks[0].title,'Проверка');assert.equal(s.tasks[0].id,1);assert.equal(s.nextId,2)});
+test('complete, reopen, delete and reload persist',()=>{let s=create(empty,{title:'Проверить сайт'});s=toggle(s,1);assert.equal(s.tasks[0].status,'done');assert.equal(save(storage,s),true);assert.equal(load(storage).tasks[0].status,'done');s=toggle(load(storage),1);assert.equal(s.tasks[0].status,'todo');s=remove(s,1);save(storage,s);assert.equal(load(storage).tasks.length,0);assert.equal(load(storage).nextId,2)});
+test('editing and filters',()=>{let s=create(empty,{title:'Первая',project:'work',due:today(),priority:'high'});s=create(s,{title:'Вторая',project:'study',status:'done'});s=update(s,1,{title:'Обновить'});assert.equal(viewTasks(s.tasks,'work').length,1);assert.equal(viewTasks(s.tasks,'today').length,1);assert.equal(viewTasks(s.tasks,'done').length,1);assert.equal(viewTasks(s.tasks,'all','обновить','high')[0].id,1);assert.equal(viewTasks(s.tasks,'all','вторая','high').length,0)});
+test('malformed data recovers, duplicates normalized',()=>{map.set(KEY,'oops');assert.equal(load(storage).tasks.length,10);map.set(KEY,JSON.stringify({tasks:[{id:1,title:'A'},{id:1,title:'B'},{id:2,title:''}],nextId:1,theme:'light'}));let s=load(storage);assert.equal(s.tasks.length,1);assert.equal(s.tasks[0].status,'todo');assert.equal(s.nextId,2);assert.equal(s.theme,'light')});
+test('storage failure reported',()=>assert.equal(save({setItem(){throw Error()}},empty),false));
